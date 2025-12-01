@@ -2,9 +2,9 @@
  * @NApiVersion 2.1
  * @NScriptType UserEventScript
  */
-define(['N/log', 'N/ui'],
-    
-    (log, ui) => {
+define(['N/log', 'N/ui', 'N/record', 'N/search'],
+
+    (log, ui, record, search) => {
 
         const { serverWidget } = ui
 
@@ -25,6 +25,20 @@ define(['N/log', 'N/ui'],
 
             form.clientScriptModulePath = './LMRY.FlujoAprobacion.CLNT.js'
 
+            if (scriptContext.type !== scriptContext.UserEventType.VIEW) return;
+
+            let rec = scriptContext.newRecord
+
+            let status = rec.getValue({ fieldId: 'approvalstatus' })
+
+            if (status !== '2') return;
+            let approvalFlowStatus = rec.getValue({ fieldId: 'custbody2'})
+            if (approvalFlowStatus != '2') {
+                let buttonPayment = form.getButton({
+                    id: 'payment'
+                })
+                buttonPayment.isDisabled = true;
+            }
             form.addButton({
                 id: 'custpage_approve_button',
                 label: 'Aprobar',
@@ -42,6 +56,29 @@ define(['N/log', 'N/ui'],
          */
         const beforeSubmit = (scriptContext) => {
 
+            let rec = scriptContext.newRecord;
+            let recordSearch = search.create({
+                type: 'customrecord_lmry_approval_flow',
+                filters: [
+                    ['custrecord_lmry_transaction', 'is', rec.id]
+                ],
+                columns: []
+            })
+            let searchResult = recordSearch.run().getRange(0, 1);
+            if (searchResult.length > 0){
+                log.debug('Ya hay un registro existente')
+                return;
+            }
+            let approvalFlowRecord = record.create({
+                type: 'customrecord_lmry_approval_flow',
+                isDynamic: true
+            })
+            approvalFlowRecord.setValue({
+                fieldId: 'custrecord_lmry_transaction',
+                value: rec.id
+            })
+            let saveRecordId = approvalFlowRecord.save();
+            log.debug('se creó un registro nuevo', saveRecordId)
         }
 
         /**
@@ -56,6 +93,6 @@ define(['N/log', 'N/ui'],
 
         }
 
-        return {beforeLoad, beforeSubmit, afterSubmit}
+        return { beforeLoad, beforeSubmit, afterSubmit }
 
     });
